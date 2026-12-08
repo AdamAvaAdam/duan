@@ -166,7 +166,7 @@
     <section>
       <h2 id="itTitle">Hạng mục</h2>
       <table class="items" id="items"></table>
-      <p class="hint">Mặt trước/sau: Dài × Cao. Hồi dốc mái: điền cả <b>Cao đầu sau</b> và <b>Cao đầu trước</b>, app tính hình thang. Mái: Dài × Rộng theo dốc. Tick <b>Trừ</b> cho cửa, ô chừa. Hạng mục xếp từ dưới lên theo thứ tự trong bảng.</p>
+      <p class="hint">Mặt trước, mặt sau: <b>Dài × Cao</b>. Mái: <b>Dài × Rộng</b> (rộng đo theo dốc). Hồi: mái dốc nên hai đầu cao khác nhau, điền <b>Cao đầu sau</b> và <b>Cao đầu trước</b>, app tính hình thang; hai đầu bằng nhau thì để trống ô thứ hai. Tick <b>Trừ</b> cho cửa, ô chừa. Hạng mục xếp từ dưới lên theo thứ tự trong bảng.</p>
       <div class="btns" style="margin-top:8px"><button id="bCopy">Chép danh sách hạng mục này sang 4 SR còn lại</button></div>
     </section>
 
@@ -268,7 +268,7 @@ const num = v => (v===null||v===''||v===undefined||!isFinite(+v)) ? null : +v;
 function itemArea(i){
   const d=num(i.dai), c=num(i.cao), c2=num(i.cao2), sl=num(i.sl)??1;
   if(d===null || c===null) return { a:null, expr:'' };
-  const isTrap = c2!==null && i.face!=='roof';
+  const isTrap = c2!==null && c2>0 && (i.face==='left'||i.face==='right');
   const base = isTrap ? d*(c+c2)/2 : d*c;
   const a = Math.round(base*sl*100)/100;
   let expr = isTrap ? `${f2(d)} × (${f2(c)} + ${f2(c2)}) / 2` : `${f2(d)} × ${f2(c)}`;
@@ -328,15 +328,15 @@ function renderItems(){
   for(const face of FACES){
     const isSide = face==='left'||face==='right', isRoof = face==='roof';
     h += `<tr class="face"><td colspan="7">${FACE_NAMES[face]}<button class="add" data-add="${face}">+ Thêm</button></td></tr>`;
-    h += `<tr><th style="width:24%">Hạng mục</th><th style="width:15%">Dài</th><th style="width:15%">${isRoof?'Rộng dốc':isSide?'Cao đầu sau':'Cao'}</th><th style="width:15%">${isSide?'Cao đầu trước':isRoof?'':'Cao 2'}</th><th style="width:8%">SL</th><th style="width:16%;text-align:right">m²</th><th style="width:7%"></th></tr>`;
+    h += `<tr><th style="width:24%">Hạng mục</th><th style="width:15%">Dài</th><th style="width:15%">${isRoof?'Rộng':isSide?'Cao đầu sau':'Cao'}</th><th style="width:15%">${isSide?'Cao đầu trước':''}</th><th style="width:8%">SL</th><th style="width:16%;text-align:right">m²</th><th style="width:7%"></th></tr>`;
     for(const i of sr.items.filter(x=>x.face===face)){
       const {a,expr} = itemArea(i);
       h += `<tr class="it${i.tru?' minus':''}${selected===i.id?' sel':''}" data-id="${i.id}">
         <td class="m"><select data-f="mat" style="width:70px">${matOptions(i.mat)}</select>
             <label class="chk"><input type="checkbox" data-f="tru"${i.tru?' checked':''}>Trừ</label></td>
-        <td><input type="number" step="0.01" min="0" data-f="dai" value="${v(i.dai)}" placeholder="${f2(face==='left'||face==='right'?sr.W:sr.L)}" style="width:62px"></td>
+        <td><input type="number" step="0.01" min="0" data-f="dai" value="${v(i.dai)}" style="width:62px"></td>
         <td><input type="number" step="0.01" min="0" data-f="cao" value="${v(i.cao)}" style="width:56px"></td>
-        <td>${isRoof?'':`<input type="number" step="0.01" min="0" data-f="cao2" value="${v(i.cao2)}" style="width:56px" title="Để trống nếu hình chữ nhật">`}</td>
+        <td>${isSide?`<input type="number" step="0.01" min="0" data-f="cao2" value="${v(i.cao2)}" style="width:56px" title="Để trống nếu hai đầu cao bằng nhau">`:''}</td>
         <td><input type="number" step="1" min="1" data-f="sl" value="${v(i.sl)}" style="width:38px"></td>
         <td class="a${a===null?' empty':''}" title="${expr}">${a===null?'—':f2(a)}</td>
         <td><button class="x" data-del="${i.id}" title="Xóa dòng">×</button></td></tr>`;
@@ -522,7 +522,8 @@ function buildFace(grp, sr, face, withDims){
   for(const i of sr.items.filter(x=>x.face===face && !x.tru)){
     const d = num(i.dai) ?? faceLen, c = num(i.cao), c2 = num(i.cao2);
     const ghost = num(i.dai)===null || c===null;
-    const hA = c ?? 1, hB = (c2 ?? c) ?? 1;
+    const isSide = face==='left'||face==='right';
+    const hA = c ?? 1, hB = ((isSide && c2>0) ? c2 : c) ?? 1;
     const u0 = (faceLen - d)/2, u1 = u0 + d;
     // với hồi: cao đầu sau ở u=0, cao đầu trước ở u=faceLen
     const polys = hA===hB ? cutPieces(u0,u1,y,y+hA,ivs,rTop) : [[[u0,y],[u1,y],[u1,y+hB],[u0,y+hA]]];
@@ -533,7 +534,7 @@ function buildFace(grp, sr, face, withDims){
     }
     if(withDims){
       const lp = polys[0]; const mid = faceToLocal(sr, face, (lp[0][0]+lp[1][0])/2, y+(hA+hB)/4, 0.05);
-      const txt = ghost ? `${MATS[i.mat].name}: chưa nhập` : `${MATS[i.mat].name} ${f2(d)} × ${c2!==null&&c2!==c?`${f2(c)}→${f2(c2)}`:f2(c)}`;
+      const txt = ghost ? `${MATS[i.mat].name}: chưa nhập` : `${MATS[i.mat].name} ${f2(d)} × ${hA!==hB?`${f2(c)}→${f2(c2)}`:f2(c)}`;
       grp.add(label(txt, mid, i.mat==='kinh'?'k':i.mat==='de'?'d':''));
     }
     topA = y + hA; topB = y + hB;
