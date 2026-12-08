@@ -135,6 +135,7 @@
       <span><i class="sw" style="background:var(--mai)"></i>Mái</span>
       <span><i class="sw" style="background:#2f7fb0"></i>Cửa kính</span>
       <span><i class="sw" style="background:#2b2f36"></i>Đá bậc</span>
+      <span><i class="sw" style="background:#f0f0ee;border:1px solid #888"></i>Cột</span>
       <span><i class="sw" style="background:#3a2a24"></i>Cửa (trừ)</span>
     </div>
   </div>
@@ -175,6 +176,13 @@
       <div id="hocs"></div>
       <button id="bAddHoc">+ Thêm hốc cửa</button>
       <p class="hint">Dạng như showroom Phúc Lợi: bậc đi lên từ mép trước, kính mặt tiền gập vào hai bên rồi tới vách kính có cửa. App tự tách kính mặt trong, kính vách hai bên, cửa kính, trần hốc và đá bậc. Ô trống là chưa có số; 3D vẽ tạm cho dễ hình dung.</p>
+    </section>
+
+    <section>
+      <h2 id="cotTitle">Cột</h2>
+      <div id="cots"></div>
+      <button id="bAddCot">+ Thêm nhóm cột</button>
+      <p class="hint">Mỗi nhóm là các cột giống nhau trên một mặt. <b>Rộng</b> là cạnh chạy dọc theo mặt tường, <b>Sâu</b> là cạnh vuông góc. Ô <b>Vị trí</b> ghi khoảng cách từ mép trái tới tâm từng cột, cách nhau bằng dấu chấm phẩy (vd 0; 4,2; 9,1; 14,5); để trống thì 3D chia đều. Sơn/ốp tính theo hộp bao của cột.</p>
     </section>
 
     <section>
@@ -219,6 +227,9 @@ const MATS = {
   da:{ name:'Đá bậc, sàn hốc', color:0x2b2f36 },
 };
 const ITEM_MATS = ['de','kinh','panel','ton','mai','cua','khac'];
+MATS.cot = { name:'Cột', color:0xf0f0ee };
+const newCot = (face='front') => ({ id:uid(), face, sl:null, cao:null, rong:null, sau:null, kg:null, viTri:'' });
+const COT_FACES = ['front','back','left','right'];
 const newHoc = () => ({ id:uid(), viTri:null, rong:null, sau:null, cao:null, canh:2, rongCanh:null, caoCua:null, soBac:null, caoBac:null, sauBac:null, truNgoai:true });
 const HOC_FIELDS = [
   ['sub','Vị trí'],['viTri','Cách mép trái'],['rong','Rộng hốc'],['sau','Sâu thụt vào'],
@@ -238,7 +249,7 @@ function defaultItems(){
     it('roof','mai'),
   ];
 }
-function newSR(id){ const [L,W,x,z]=PLAN[id]; return { L, W, x, z, rot:0, items:defaultItems(), hocs:[] }; }
+function newSR(id){ const [L,W,x,z]=PLAN[id]; return { L, W, x, z, rot:0, items:defaultItems(), hocs:[], cots:[newCot('front')] }; }
 function fresh(){ const s={ cur:'SR1', mode:'one', srs:{} }; IDS.forEach(id=>s.srs[id]=newSR(id)); return s; }
 function normalize(s){
   const out = fresh();
@@ -246,6 +257,7 @@ function normalize(s){
   out.cur = IDS.includes(s.cur)?s.cur:'SR1'; out.mode = s.mode==='all'?'all':'one';
   for(const id of IDS){ const v=s.srs[id]; if(!v) continue;
     Object.assign(out.srs[id], {L:+v.L||out.srs[id].L, W:+v.W||out.srs[id].W, x:+v.x||0, z:+v.z||0, rot:+v.rot||0});
+    if(Array.isArray(v.cots)) out.srs[id].cots = v.cots.map(c=>({...newCot(), ...c, id:c.id||uid()}));
     if(Array.isArray(v.hocs)) out.srs[id].hocs = v.hocs.map(h=>({...newHoc(), ...h, id:h.id||uid()}));
     if(Array.isArray(v.items)) out.srs[id].items = v.items.filter(i=>FACES.includes(i.face)&&MATS[i.mat]).map(i=>({...it(i.face,i.mat), ...i, id:i.id||uid()}));
   }
@@ -302,8 +314,19 @@ function hocRows(sr, h){
   if(R&&D&&nb&&sb && D-nb*sb>0.005) rows.push({mat:'da', name:'Đá sàn hốc (sau bậc)', expr:`${f2(R)} × (${f2(D)} − ${nb} × ${f2(sb)})`, a:r2(R*(D-nb*sb))});
   return { rows, miss };
 }
+function cotCalc(c){
+  const n=num(c.sl), H=num(c.cao), b=num(c.rong), d=num(c.sau), kg=num(c.kg);
+  const r = { n, md:null, son:null, kg:null, lines:[], miss:[] };
+  if(n&&H){ r.md = r2(n*H); r.lines.push(`Chiều dài cột: ${n} × ${f2(H)} = ${f2(r.md)} m`); } else r.miss.push('số cột, cao');
+  if(n&&H&&b&&d){ r.son = r2(n*2*(b+d)*H); r.lines.push(`Sơn/ốp: ${n} × 2 × (${f2(b)} + ${f2(d)}) × ${f2(H)} = ${f2(r.son)} m²`); } else r.miss.push('rộng, sâu');
+  if(r.md!==null && kg){ r.kg = Math.round(r.md*kg*10)/10; r.lines.push(`Thép: ${f2(r.md)} × ${f2(kg)} kg/m = ${nf.format(r.kg)} kg`); }
+  return r;
+}
+function parsePos(t){ return String(t||'').split(/[;\n]+/).map(x=>parseFloat(x.trim().replace(',','.'))).filter(x=>isFinite(x)); }
 function compute(sr){
   const tot = {}; let missing = 0;
+  const cot = { cay:0, md:0, son:0, kg:0 };
+  for(const c of sr.cots||[]){ const r = cotCalc(c); if(r.n) cot.cay+=r.n; if(r.md) cot.md+=r.md; if(r.son) cot.son+=r.son; if(r.kg) cot.kg+=r.kg; }
   for(const h of sr.hocs||[]) for(const r of hocRows(sr,h).rows) tot[r.mat]=(tot[r.mat]||0)+r.a;
   for(const i of sr.items){
     const {a} = itemArea(i);
@@ -312,7 +335,7 @@ function compute(sr){
     // phần trừ (cửa) trừ vào vật liệu của mặt đó: ghi riêng để thấy rõ
     tot[key] = (tot[key]||0) + a;
   }
-  return { tot, missing };
+  return { tot, missing, cot };
 }
 
 /* ---------- Bảng nhập ---------- */
@@ -396,17 +419,52 @@ $('hocs').addEventListener('click', e=>{
 });
 $('bAddHoc').onclick = () => { (C().hocs ||= []).push(newHoc()); renderHocs(); update(); };
 
+function renderCots(){
+  const sr = C(), box = $('cots');
+  $('cotTitle').textContent = `Cột ${S.cur}`;
+  sr.cots ||= [];
+  box.innerHTML = sr.cots.map((c,k)=>`<div class="hoc${selected===c.id?' sel':''}" data-id="${c.id}">
+    <header><span>Nhóm cột ${k+1}</span><button class="x" data-delcot="${c.id}" title="Xóa nhóm">×</button></header>
+    <div class="grid3">
+      <label>Mặt<select data-c="face">${COT_FACES.map(f=>`<option value="${f}"${f===c.face?' selected':''}>${FACE_NAMES[f]}</option>`).join('')}</select></label>
+      <label>Số cột (cây)<input type="number" step="1" min="0" data-c="sl" value="${v(c.sl)}"></label>
+      <label>Cao (m)<input type="number" step="0.01" min="0" data-c="cao" value="${v(c.cao)}"></label>
+      <label>Rộng (m)<input type="number" step="0.01" min="0" data-c="rong" value="${v(c.rong)}"></label>
+      <label>Sâu (m)<input type="number" step="0.01" min="0" data-c="sau" value="${v(c.sau)}"></label>
+      <label>Thép (kg/m)<input type="number" step="0.1" min="0" data-c="kg" value="${v(c.kg)}"></label>
+      <label style="grid-column:1/-1">Vị trí tâm cột, cách mép trái (m)<input type="text" data-c="viTri" value="${(c.viTri||'').replace(/"/g,'&quot;')}" placeholder="để trống: chia đều"></label>
+    </div>
+    <div class="cr hint"></div></div>`).join('');
+  box.querySelectorAll('.hoc').forEach(fillCot);
+}
+function fillCot(card){
+  const c = (C().cots||[]).find(x=>x.id===card.dataset.id); if(!c) return;
+  const r = cotCalc(c);
+  card.querySelector('.cr').innerHTML = r.lines.join('<br>') + (r.miss.length?`<br><span style="color:var(--warn)">Chưa đủ số: ${r.miss.join('; ')}.</span>`:'');
+}
+$('cots').addEventListener('input', e=>{
+  const card = e.target.closest('.hoc'), f = e.target.dataset.c; if(!card||!f) return;
+  const c = C().cots.find(x=>x.id===card.dataset.id); if(!c) return;
+  c[f] = (f==='face'||f==='viTri') ? e.target.value : num(e.target.value);
+  fillCot(card); update(false, true);
+});
+$('cots').addEventListener('click', e=>{
+  const del = e.target.dataset.delcot;
+  if(del){ if(!confirm('Xóa nhóm cột này?')) return; C().cots = C().cots.filter(x=>x.id!==del); renderCots(); update(); }
+});
+$('bAddCot').onclick = () => { (C().cots ||= []).push(newCot('front')); renderCots(); update(); };
+
 function syncInputs(){
   $('cur').value = S.cur; $('L').value = C().L; $('W').value = C().W;
   $('mOne').classList.toggle('on', S.mode==='one'); $('mAll').classList.toggle('on', S.mode==='all');
   $('tip').hidden = $('bRot').hidden = $('bLine').hidden = S.mode!=='all';
-  renderItems(); renderHocs();
+  renderItems(); renderHocs(); renderCots();
 }
 $('cur').addEventListener('change',e=>selectSR(e.target.value, S.mode==='one'));
 for(const k of ['L','W']) $(k).addEventListener('input',e=>{ const x=num(e.target.value); if(x&&x>0){ C()[k]=x; renderItems(); update(); } });
 $('bCopy').onclick = () => {
-  if(!confirm(`Chép toàn bộ hạng mục, hốc cửa và số của ${S.cur} sang các SR còn lại? Số đang có ở SR khác sẽ bị thay.`)) return;
-  for(const id of IDS) if(id!==S.cur){ S.srs[id].items = C().items.map(i=>({...i, id:uid()})); S.srs[id].hocs = (C().hocs||[]).map(h=>({...h, id:uid()})); }
+  if(!confirm(`Chép toàn bộ hạng mục, hốc cửa, cột và số của ${S.cur} sang các SR còn lại? Số đang có ở SR khác sẽ bị thay.`)) return;
+  for(const id of IDS) if(id!==S.cur){ S.srs[id].items = C().items.map(i=>({...i, id:uid()})); S.srs[id].hocs = (C().hocs||[]).map(h=>({...h, id:uid()})); S.srs[id].cots = (C().cots||[]).map(c=>({...c, id:uid()})); }
   update();
 };
 $('mOne').onclick = () => { S.mode='one'; syncInputs(); update(true); };
@@ -420,6 +478,7 @@ function renderTotals(){
   $('sumTitle').textContent = `Tổng ${S.cur} theo vật liệu`;
   let s = '<tr><th>Vật liệu</th><th class="num">m²</th></tr>';
   for(const m of Object.keys(MATS)) if(res.tot[m]) s += `<tr><td>${sw(m)}${m==='cua'?'Cửa / ô chừa (trừ)':MATS[m].name}</td><td class="num">${f2(res.tot[m])}</td></tr>`;
+  if(res.cot.cay) s += `<tr><td>${sw('cot')}Cột: ${res.cot.cay} cây, ${f2(res.cot.md)} m dài${res.cot.kg?`, ${nf.format(res.cot.kg)} kg thép`:''}</td><td class="num">${res.cot.son?f2(res.cot.son)+' (sơn)':'—'}</td></tr>`;
   if(res.missing) s += `<tr><td colspan="2" style="color:var(--warn)">${res.missing} dòng chưa đủ Dài và Cao, chưa cộng.</td></tr>`;
   $('sum').innerHTML = s;
 
@@ -429,7 +488,9 @@ function renderTotals(){
   for(const id of IDS){ const t = results[id].tot;
     a += `<tr class="row${id===S.cur?' sel':''}" data-sr="${id}"><td>${id}</td>${cols.map(m=>{g[m]=(g[m]||0)+(t[m]||0); return `<td class="num">${t[m]?f2(t[m]):'—'}</td>`;}).join('')}</tr>`; }
   a += `<tr class="tot"><td>Cộng</td>${cols.map(m=>`<td class="num">${f2(g[m]||0)}</td>`).join('')}</tr>`;
-  $('all').innerHTML = cols.length ? a : '<tr><td style="color:var(--muted)">Chưa có dòng nào đủ số.</td></tr>';
+  const cc = IDS.reduce((o,id)=>{const c=results[id].cot; o.cay+=c.cay; o.md+=c.md; o.kg+=c.kg; return o;},{cay:0,md:0,kg:0});
+  if(cc.cay) a += `<tr><td colspan="${cols.length+1}">Cột cả 5 SR: ${cc.cay} cây, ${f2(cc.md)} m dài${cc.kg?`, ${nf.format(cc.kg)} kg thép`:''}</td></tr>`;
+  $('all').innerHTML = (cols.length||cc.cay) ? a : '<tr><td style="color:var(--muted)">Chưa có dòng nào đủ số.</td></tr>';
   $('all').querySelectorAll('tr[data-sr]').forEach(tr=>tr.addEventListener('click',()=>selectSR(tr.dataset.sr, S.mode==='one')));
 }
 
@@ -594,12 +655,41 @@ function buildHoc(grp, sr, h, withDims){
   }
 }
 
+function buildCot(grp, sr, c, tops, withDims){
+  const face = COT_FACES.includes(c.face) ? c.face : 'front';
+  const faceLen = (face==='left'||face==='right') ? sr.W : sr.L;
+  const n = num(c.sl) ?? 0; if(!n) return;
+  const b = num(c.rong) ?? 0.2, d = num(c.sau) ?? 0.2;
+  let pos = parsePos(c.viTri);
+  if(!pos.length) pos = n===1 ? [faceLen/2] : Array.from({length:n},(_,k)=>k*faceLen/(n-1));
+  const t = tops[face];
+  for(const u0 of pos.slice(0, Math.max(n,pos.length))){
+    const u = Math.min(Math.max(u0, b/2), faceLen-b/2);
+    const topU = t.topA + (t.topB - t.topA)*(u/faceLen);
+    const H = num(c.cao) ?? (topU || 3);
+    const [x,,z] = faceToLocal(sr, face, u, 0);
+    let x0,x1,z0,z1;
+    if(face==='front'){ x0=x-b/2; x1=x+b/2; z1=z+0.01; z0=z1-d; }
+    else if(face==='back'){ x0=x-b/2; x1=x+b/2; z0=z-0.01; z1=z0+d; }
+    else if(face==='left'){ z0=z-b/2; z1=z+b/2; x0=x-0.01; x1=x0+d; }
+    else { z0=z-b/2; z1=z+b/2; x1=x+0.01; x0=x1-d; }
+    const m = boxMesh(x0,x1,0,H,z0,z1,'cot');
+    m.userData = { sr:grp.userData.sr, id:c.id }; grp.add(m); meshes.push(m);
+  }
+  if(withDims){
+    const u = pos[0] ?? 0, [x,,z] = faceToLocal(sr, face, u, 0, 0.3);
+    const ok = num(c.cao)!==null && num(c.rong)!==null;
+    grp.add(label(`${n} cột ${ok?`${f2(num(c.rong))}×${f2(num(c.sau)??0)}, cao ${f2(num(c.cao))}`:'(số tạm)'}`, [x, 0.4, z]));
+  }
+}
+
 function buildSR(id, withDims){
   const sr = S.srs[id];
   const grp = new THREE.Group(); grp.userData.sr = id;
   for(const h of sr.hocs||[]) buildHoc(grp, sr, h, withDims);
   const tops = {};
   for(const f of ['front','back','left','right']) tops[f] = buildFace(grp, sr, f, withDims);
+  for(const c of sr.cots||[]) buildCot(grp, sr, c, tops, withDims);
   // Mái nối đỉnh mặt sau và đỉnh mặt trước
   const {L,W} = sr;
   const Hf = Math.max(tops.front.topA, tops.left.topB||0, tops.right.topB||0);
@@ -639,8 +729,8 @@ function highlight(){
 }
 function selectItem(srId, itemId){
   if(srId!==S.cur){ S.cur=srId; selected=itemId; syncInputs(); update(); }
-  else { selected = selected===itemId?null:itemId; renderItems(); renderHocs(); highlight(); }
-  const card = document.querySelector(`#hocs .hoc[data-id="${selected}"]`);
+  else { selected = selected===itemId?null:itemId; renderItems(); renderHocs(); renderCots(); highlight(); }
+  const card = document.querySelector(`#hocs .hoc[data-id="${selected}"], #cots .hoc[data-id="${selected}"]`);
   if(card) card.scrollIntoView({block:'nearest',behavior:'smooth'});
   const tr = document.querySelector(`#items tr[data-id="${selected}"]`);
   if(tr) tr.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -725,6 +815,10 @@ $('bCsv').onclick = () => {
     const {a,expr} = itemArea(i);
     lines.push([id, FACE_NAMES[i.face], MATS[i.mat].name, i.tru?'x':'', fv(i.dai), fv(i.cao), fv(i.cao2), i.sl??1, expr, a===null?'chưa nhập':f2(a)].map(q).join(';'));
   }
+  for(const id of IDS) (S.srs[id].cots||[]).forEach((c,k)=>{
+    const r = cotCalc(c);
+    lines.push([id, `Cột – ${FACE_NAMES[c.face]}`, `Nhóm cột ${k+1}: ${c.sl??''} cây, ${fv(c.rong)} × ${fv(c.sau)}`, '', '', fv(c.cao), '', c.sl??'', r.lines.join(' | '), r.son===null?'chưa nhập':f2(r.son)].map(q).join(';'));
+  });
   for(const id of IDS) (S.srs[id].hocs||[]).forEach((h,k)=>{
     for(const r of hocRows(S.srs[id],h).rows) lines.push([id, `Hốc cửa ${k+1}`, r.name, r.a<0?'x':'', fv(h.rong), fv(h.cao), '', '', r.expr, f2(r.a)].map(q).join(';'));
   });
