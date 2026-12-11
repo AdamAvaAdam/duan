@@ -159,6 +159,7 @@
       <div class="chip" data-part="mai"><i style="background:#b5462f"></i>Mái</div>
       <div class="chip" data-part="betong"><i style="background:#b7b6ae"></i>Nền bê tông</div>
       <div class="chip" data-part="cot"><i style="background:#f0f0ee"></i>Cột</div>
+      <div class="chip" data-part="mtk"><i style="background:#2f7fb0"></i>Kính 2 bên + cửa</div>
       <div class="chip" data-part="hoc"><i style="background:#2f7fb0"></i>Hốc cửa</div>
       <p>Kéo vào tường, mái hoặc nền của khối trong 3D. Bấm một lần để thêm vào khối đang sửa.</p>
     </div>
@@ -214,6 +215,12 @@
       <table class="items" id="items"></table>
       <p class="hint">Tường: <b>Dài × Cao</b>. Mái, nền: <b>Dài × Rộng</b> (mái đo rộng theo dốc). Tường nằm dưới mái dốc thì hai đầu cao khác nhau: hồi điền <b>Cao đầu sau</b> và <b>Cao đầu trước</b>; mặt trước, mặt sau điền <b>Cao</b> (đầu trái) và <b>Cao đầu phải</b>, trái phải tính khi đứng nhìn mặt trước. App tính hình thang; hai đầu bằng nhau thì để trống ô thứ hai. Tick <b>Trừ</b> cho cửa, ô chừa. Hạng mục xếp từ dưới lên theo thứ tự trong bảng. Vách kính vẽ kèm khung nhôm chia 1,5 m để dễ nhìn, khung không vào khối lượng.</p>
       <div class="btns" style="margin-top:8px"><button id="bCopy">Chép hạng mục này sang các khối cùng loại</button></div>
+    </section>
+
+    <section id="secMtk">
+      <h2 id="mtkTitle">Mặt tiền kính: Rộng 1 · cửa · Rộng 2</h2>
+      <div id="mtk"></div>
+      <p class="hint">Giống bảng tính: vách kính trái (Rộng 1), cửa kính ở giữa thụt vào, vách kính phải (Rộng 2), hai vách kính sâu vào ôm hai bên cửa. Vách kính dài = (Rộng 1 + Rộng 2) × Cao; vách sâu vào = (trái + phải) × Cao. Cửa kính cao để trống thì lấy bằng cao kính. Phần này thay cho dòng Vách kính ở mặt trước và nằm ngay trên đế, panel trước nhập ở bảng hạng mục.</p>
     </section>
 
     <section id="secHoc">
@@ -283,6 +290,11 @@ MATS.cot = { name:'Cột', color:0xf0f0ee };
 const GLASS_STEP = 1.5; // khung vách kính vẽ minh họa, không vào khối lượng
 const newCot = (face='front') => ({ id:uid(), face, sl:null, cao:null, rong:null, sau:null, kg:null, viTri:'' });
 const COT_FACES = WALLS;
+const newMtk = (cao=null) => ({ r1:null, r2:null, rc:null, cao, hc:null, s1:null, s2:null });
+const MTK_FIELDS = [
+  ['r1','Rộng 1 (vách kính trái)'],['r2','Rộng 2 (vách kính phải)'],['cao','Cao kính'],
+  ['rc','Cửa kính rộng'],['hc','Cửa kính cao'],['s1','Sâu vào bên trái'],['s2','Sâu vào bên phải'],
+];
 const newHoc = () => ({ id:uid(), viTri:null, rong:null, sau:null, cao:null, canh:2, rongCanh:null, caoCua:null, soBac:null, caoBac:null, sauBac:null, truNgoai:true });
 const HOC_FIELDS = [
   ['sub','Vị trí'],['viTri','Cách mép trái'],['rong','Rộng hốc'],['sau','Sâu thụt vào'],
@@ -310,7 +322,7 @@ function defaultItems(type){
 function newBlock(type, name, opt={}){
   const t = TYPES[type];
   return { name, type, L:opt.L??t.L, W:opt.W??t.W, x:opt.x??0, z:opt.z??0, rot:0, sizeTam:!!opt.sizeTam,
-    items:defaultItems(type), hocs:[], cots: type==='showroom' ? [newCot('front')] : [] };
+    items:defaultItems(type), hocs:[], mtk:null, cots: type==='showroom' ? [newCot('front')] : [] };
 }
 function fresh(){
   const s={ cur:'SR1', mode:'one', order:[], srs:{} };
@@ -328,6 +340,7 @@ function normalize(s){
     const b = newBlock(type, v.name || id);
     Object.assign(b, {L:+v.L||b.L, W:+v.W||b.W, x:+v.x||0, z:+v.z||0, rot:+v.rot||0, sizeTam:!!v.sizeTam});
     if(Array.isArray(v.cots)) b.cots = v.cots.map(c=>({...newCot(), ...c, id:c.id||uid()}));
+    if(v.mtk && typeof v.mtk==='object') b.mtk = {...newMtk(), ...v.mtk};
     if(Array.isArray(v.hocs)) b.hocs = v.hocs.map(h=>({...newHoc(), ...h, id:h.id||uid()}));
     if(Array.isArray(v.items)) b.items = v.items.filter(i=>FACES.includes(i.face)&&MATS[i.mat]).map(i=>({...it(i.face,i.mat), ...i, id:i.id||uid()}));
     out.srs[id] = b; out.order.push(id);
@@ -353,7 +366,7 @@ function nextName(type){
 }
 function newId(){ let k=1; while(S.srs['B'+k]) k++; return 'B'+k; }
 
-const nf = new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nf = new Intl.NumberFormat('vi-VN',{minimumFractionDigits:0,maximumFractionDigits:4});
 const f2 = v => nf.format(v);
 const num = v => (v===null||v===''||v===undefined||!isFinite(+v)) ? null : +v;
 
@@ -363,7 +376,7 @@ function itemArea(i){
   if(d===null || c===null) return { a:null, expr:'' };
   const isTrap = c2!==null && c2>0 && c2!==c && WALLS.includes(i.face);
   const base = isTrap ? d*(c+c2)/2 : d*c;
-  const a = Math.round(base*sl*100)/100;
+  const a = Math.round(base*sl*10000)/10000;
   let expr = isTrap ? `${f2(d)} × (${f2(c)} + ${f2(c2)}) / 2` : `${f2(d)} × ${f2(c)}`;
   if(sl!==1) expr += ` × ${sl}`;
   return { a: i.tru ? -a : a, expr: (i.tru?'Trừ ':'') + expr };
@@ -373,7 +386,18 @@ function frontRef(sr){
   const f = m => num(sr.items.find(i=>i.face==='front' && i.mat===m && !i.tru && num(i.cao)!==null)?.cao);
   return { de:f('de'), kinh:f('kinh') };
 }
-const r2 = x => Math.round(x*100)/100;
+const r2 = x => Math.round(x*10000)/10000;
+function mtkRows(m){
+  const r1=num(m.r1), r2v=num(m.r2), H=num(m.cao), rc=num(m.rc), hc=num(m.hc)??H, s1=num(m.s1), s2=num(m.s2);
+  const rows=[], miss=[];
+  if((r1!==null||r2v!==null) && H) rows.push({mat:'kinh', name:'Vách kính dài 12ly', expr:`(${f2(r1??0)} + ${f2(r2v??0)}) × ${f2(H)}`, a:r2(((r1??0)+(r2v??0))*H)});
+  else miss.push('Rộng 1, Rộng 2, Cao kính');
+  if(rc && hc) rows.push({mat:'cuakinh', name:'Cửa kính 12ly', expr:`${f2(rc)} × ${f2(hc)}`, a:r2(rc*hc)});
+  else miss.push('cửa kính rộng');
+  if((s1!==null||s2!==null) && H) rows.push({mat:'kinh', name:'Vách cửa kính sâu vào 12ly', expr:`(${f2(s1??0)} + ${f2(s2??0)}) × ${f2(H)}`, a:r2(((s1??0)+(s2??0))*H)});
+  else if(rc) miss.push('sâu vào hai bên');
+  return { rows, miss };
+}
 function hocRows(sr, h){
   const ref = frontRef(sr);
   const R=num(h.rong), D=num(h.sau), H=num(h.cao)??ref.kinh, n=num(h.canh), wc=num(h.rongCanh), hc=num(h.caoCua);
@@ -409,6 +433,7 @@ function compute(sr){
   const cot = { cay:0, md:0, son:0, kg:0 };
   for(const c of sr.cots||[]){ const r = cotCalc(c); if(r.n) cot.cay+=r.n; if(r.md) cot.md+=r.md; if(r.son) cot.son+=r.son; if(r.kg) cot.kg+=r.kg; }
   for(const h of sr.hocs||[]) for(const r of hocRows(sr,h).rows) tot[r.mat]=(tot[r.mat]||0)+r.a;
+  if(sr.mtk) for(const r of mtkRows(sr.mtk).rows) tot[r.mat]=(tot[r.mat]||0)+r.a;
   for(const i of sr.items){
     const {a} = itemArea(i);
     if(a===null){ missing++; continue; }
@@ -502,6 +527,44 @@ $('hocs').addEventListener('click', e=>{
   const del = e.target.dataset.delhoc;
   if(del){ if(!confirm('Xóa hốc cửa này?')) return; C().hocs = C().hocs.filter(x=>x.id!==del); renderHocs(); update(); return; }
 });
+function renderMtk(){
+  const sr = C(), box = $('mtk');
+  $('mtkTitle').textContent = `Mặt tiền kính ${NM(S.cur)}: Rộng 1 · cửa · Rộng 2`;
+  if(!sr.mtk){ box.innerHTML = `<button id="bAddMtk">+ Dùng mặt tiền kính kiểu này</button>`; $('bAddMtk').onclick = addMtk; return; }
+  const m = sr.mtk;
+  box.innerHTML = `<div class="hoc"><header><span>Kính 12ly mặt trước</span><button class="x" id="bDelMtk" title="Bỏ">×</button></header>
+    <div class="grid3">${MTK_FIELDS.map(([f,t])=>`<label>${t} (m)<input type="number" step="0.01" min="0" data-m="${f}" value="${v(m[f])}"${f==='hc'&&num(m.cao)?` placeholder="${f2(num(m.cao))}"`:''}></label>`).join('')}</div>
+    <table class="hr"></table></div>`;
+  fillMtk();
+  $('bDelMtk').onclick = () => { if(!confirm('Bỏ mặt tiền kính kiểu này? Số đã nhập sẽ mất.')) return; C().mtk=null; renderMtk(); update(); };
+}
+function fillMtk(){
+  const m = C().mtk, t = document.querySelector('#mtk table.hr'); if(!m||!t) return;
+  const {rows,miss} = mtkRows(m);
+  let h = '<tr><th>Hạng mục</th><th>Diễn giải (m)</th><th class="num">m²</th></tr>';
+  for(const r of rows) h += `<tr><td>${sw(r.mat)}${r.name}</td><td>${r.expr}</td><td class="num">${f2(r.a)}</td></tr>`;
+  const tot = rows.reduce((a,r)=>a+r.a,0);
+  if(rows.length) h += `<tr class="tot"><td colspan="2">Tổng m² kính</td><td class="num">${f2(r2(tot))}</td></tr>`;
+  if(miss.length) h += `<tr><td colspan="3" style="color:var(--warn)">Chưa đủ số: ${miss.join('; ')}.</td></tr>`;
+  t.innerHTML = h;
+}
+function addMtk(){
+  const sr = C(); if(sr.mtk) return;
+  const kinh = sr.items.filter(i=>i.face==='front' && i.mat==='kinh' && !i.tru);
+  const cao = num(kinh[0]?.cao);
+  if(kinh.length){
+    const hasNum = kinh.some(i=>num(i.dai)!==null);
+    if(!hasNum || confirm('Mặt tiền kính thay cho dòng Vách kính ở mặt trước. Xóa dòng Vách kính mặt trước đang có?'))
+      sr.items = sr.items.filter(i=>!kinh.includes(i));
+  }
+  sr.mtk = newMtk(cao); selected=null;
+  renderItems(); renderMtk(); update();
+  const inp = document.querySelector('#mtk input[data-m=r1]'); if(inp){ inp.scrollIntoView({block:'center',behavior:'smooth'}); setTimeout(()=>inp.focus({preventScroll:true}),350); }
+}
+$('mtk').addEventListener('input', e=>{
+  const f = e.target.dataset.m; if(!f || !C().mtk) return;
+  C().mtk[f] = num(e.target.value); fillMtk(); update(false, true);
+});
 $('bAddHoc').onclick = () => { (C().hocs ||= []).push(newHoc()); renderHocs(); update(); };
 
 function renderCots(){
@@ -545,10 +608,11 @@ function syncInputs(){
   $('nm').value = C().name; $('ty').value = C().type;
   $('planHint').innerHTML = C().sizeTam ? '<span class="flag">cỡ tạm</span> Khối mới kéo vào đang dùng cỡ tạm, sửa dài và sâu cho đúng. Mặt bằng chỉ để dựng hình, không vào khối lượng.' : 'Mặt bằng chỉ dùng để dựng hình và đặt vị trí, không vào khối lượng.';
   $('secHoc').hidden = C().type!=='showroom';
+  $('secMtk').hidden = C().type==='san';
   $('bDelBlk').disabled = ids().length<=1;
   $('mOne').classList.toggle('on', S.mode==='one'); $('mAll').classList.toggle('on', S.mode==='all');
   $('tip').hidden = $('bRot').hidden = $('bLine').hidden = S.mode!=='all';
-  renderItems(); renderHocs(); renderCots();
+  renderItems(); renderMtk(); renderHocs(); renderCots();
 }
 $('cur').addEventListener('change',e=>selectSR(e.target.value, S.mode==='one'));
 for(const k of ['L','W']) $(k).addEventListener('input',e=>{ const x=num(e.target.value); if(x&&x>0){ C()[k]=x; C().sizeTam=false; renderItems(); update(); } });
@@ -566,7 +630,7 @@ $('bDelBlk').onclick = () => {
 };
 $('bCopy').onclick = () => {
   if(!confirm(`Chép toàn bộ hạng mục, hốc cửa, cột và số của ${NM(S.cur)} sang các khối ${TYPES[C().type].name} còn lại? Số đang có ở các khối đó sẽ bị thay.`)) return;
-  for(const id of ids()) if(id!==S.cur && S.srs[id].type===C().type){ S.srs[id].items = C().items.map(i=>({...i, id:uid()})); S.srs[id].hocs = (C().hocs||[]).map(h=>({...h, id:uid()})); S.srs[id].cots = (C().cots||[]).map(c=>({...c, id:uid()})); }
+  for(const id of ids()) if(id!==S.cur && S.srs[id].type===C().type){ S.srs[id].items = C().items.map(i=>({...i, id:uid()})); S.srs[id].hocs = (C().hocs||[]).map(h=>({...h, id:uid()})); S.srs[id].mtk = C().mtk ? {...C().mtk} : null; S.srs[id].cots = (C().cots||[]).map(c=>({...c, id:uid()})); }
   update();
 };
 $('mOne').onclick = () => { S.mode='one'; syncInputs(); update(true); };
@@ -581,6 +645,7 @@ function renderTotals(){
   let s = '<tr><th>Vật liệu</th><th class="num">m²</th></tr>';
   for(const m of Object.keys(MATS)) if(res.tot[m]) s += `<tr><td>${sw(m)}${m==='cua'?'Cửa / ô chừa (trừ)':MATS[m].name}</td><td class="num">${f2(res.tot[m])}</td></tr>`;
   if(res.cot.cay) s += `<tr><td>${sw('cot')}Cột: ${res.cot.cay} cây, ${f2(res.cot.md)} m dài${res.cot.kg?`, ${nf.format(res.cot.kg)} kg thép`:''}</td><td class="num">${res.cot.son?f2(res.cot.son)+' (sơn)':'—'}</td></tr>`;
+  if(res.tot.cuakinh && res.tot.kinh) s += `<tr class="tot"><td>${sw('kinh')}Tổng kính (gồm cửa kính)</td><td class="num">${f2(r2(res.tot.kinh+res.tot.cuakinh))}</td></tr>`;
   if(res.missing) s += `<tr><td colspan="2" style="color:var(--warn)">${res.missing} dòng chưa đủ Dài và Cao, chưa cộng.</td></tr>`;
   $('sum').innerHTML = s;
 
@@ -702,13 +767,47 @@ function endHeights(face, c, c2){
   const h1 = c ?? 1, h2 = (c2>0 ? c2 : c) ?? 1;
   return face==='back' ? [h2, h1] : [h1, h2];
 }
+// Mặt tiền kính: vách trái, cửa giữa thụt vào, vách phải; vẽ từ cao y0
+function buildMtk(grp, sr, y0, withDims){
+  const m = sr.mtk, L = sr.L, id = grp.userData.sr;
+  const H = num(m.cao) ?? 2.92, r1 = num(m.r1) ?? 0, r2v = num(m.r2) ?? 0;
+  const rc = num(m.rc) ?? Math.max(1, L - r1 - r2v - 0.2), hc = Math.min(num(m.hc) ?? H, H);
+  const s1 = num(m.s1) ?? 0, s2 = num(m.s2) ?? 0;
+  const tot = r1 + rc + r2v, u0 = (L - tot)/2, a = u0 + r1, b = a + rc, W = sr.W;
+  const ud = { sr:id, id:'mtk', face:'front' };
+  const add = mm => { mm.userData = ud; grp.add(mm); meshes.push(mm); };
+  const pane = (u0_, u1_) => { const poly=[[u0_,y0],[u1_,y0],[u1_,y0+H],[u0_,y0+H]]; add(polyMesh(sr,'front',poly,'kinh')); glassFrame(grp,sr,'front',poly,ud); };
+  if(r1>0) pane(u0, a);
+  if(r2v>0) pane(b, b+r2v);
+  // phần mặt ngoài thiếu so với dài mặt bằng: vẽ mờ để thấy chênh
+  const x = u => -L/2 + u, zf = W/2;
+  const za = zf - s1, zb = zf - s2;
+  if(s1>0) add(quad([[x(a),y0,zf],[x(a),y0,za],[x(a),y0+H,za],[x(a),y0+H,zf]],'kinh'));
+  if(s2>0) add(quad([[x(b),y0,zf],[x(b),y0,zb],[x(b),y0+H,zb],[x(b),y0+H,zf]],'kinh'));
+  add(quad([[x(a),y0,za],[x(b),y0,zb],[x(b),y0+hc,zb],[x(a),y0+hc,za]],'cuakinh',{edge:0xb8c2c8}));
+  if(hc < H-0.01) add(quad([[x(a),y0+hc,za],[x(b),y0+hc,zb],[x(b),y0+H,zb],[x(a),y0+H,za]],'kinh'));
+  // cột giữa hai cánh, tay nắm
+  grp.add(boxMesh(x((a+b)/2)-0.025, x((a+b)/2)+0.025, y0, y0+hc, (za+zb)/2-0.02, (za+zb)/2+0.02, 'khac'));
+  if(s1>0||s2>0){ add(quad([[x(a),y0+H,zf],[x(b),y0+H,zf],[x(b),y0+H,zb],[x(a),y0+H,za]],'tran')); add(quad([[x(a),y0+0.005,zf],[x(b),y0+0.005,zf],[x(b),y0+0.005,zb],[x(a),y0+0.005,za]],'da')); }
+  if(withDims){
+    if(r1>0) grp.add(label(`Rộng 1: ${f2(r1)}`, [x(u0+r1/2), y0+H*0.55, zf+0.12], 'k'));
+    if(r2v>0) grp.add(label(`Rộng 2: ${f2(r2v)}`, [x(b+r2v/2), y0+H*0.55, zf+0.12], 'k'));
+    grp.add(label(`Cửa kính ${num(m.rc)===null?'(chưa nhập)':f2(rc)} × ${f2(hc)}`, [x((a+b)/2), y0+hc*0.55, (za+zb)/2+0.05]));
+    if(s1>0||s2>0) grp.add(label(`Sâu vào ${f2(s1)} | ${f2(s2)}`, [x((a+b)/2), y0+0.25, zf+0.15], 'k'));
+    grp.add(label(`Cao kính ${f2(H)}${num(m.cao)===null?' (tạm)':''}`, [x(u0)-0.1, y0+H, zf+0.12], 'k'));
+  }
+  return H;
+}
 function buildFace(grp, sr, face, withDims){
   const faceLen = (face==='left'||face==='right') ? sr.W : sr.L;
   let ivs = [], rTop = 0;
   if(face==='front' && sr.type==='showroom') for(const h of sr.hocs||[]){ const e=hocEff(sr,h); ivs.push([e.vt, e.vt+e.R]); rTop=Math.max(rTop, e.de+e.H); }
   ivs.sort((a,b)=>a[0]-b[0]);
   let y = 0, topA = 0, topB = 0, any = false; // topA: cao ở u=0, topB: cao ở u=faceLen
+  let mtkDone = !(face==='front' && sr.mtk && sr.type!=='san');
+  const putMtk = () => { const h = buildMtk(grp, sr, y, withDims); y += h; topA = topB = y; any = true; mtkDone = true; };
   for(const i of sr.items.filter(x=>x.face===face && !x.tru)){
+    if(!mtkDone && i.mat!=='de') putMtk();
     const d = Math.min(num(i.dai) ?? faceLen, faceLen), c = num(i.cao), c2 = num(i.cao2);
     const ghost = num(i.dai)===null || c===null;
     const [hA, hB] = endHeights(face, c, c2);
@@ -730,6 +829,7 @@ function buildFace(grp, sr, face, withDims){
     y += Math.min(hA,hB);
     if(hA!==hB) break; // đã tới mép dốc mái, không xếp thêm
   }
+  if(!mtkDone) putMtk();
   // ô trừ (cửa) dán lên mặt, từ nền lên
   for(const i of sr.items.filter(x=>x.face===face && x.tru)){
     const d=num(i.dai), c=num(i.cao); if(d===null||c===null) continue;
@@ -950,19 +1050,26 @@ const PARTS = {
   betong:{ label:'Nền bê tông', mat:'betong', to:'floor' },
   cot:{ label:'Cột', to:'cot' },
   hoc:{ label:'Hốc cửa', to:'hoc' },
+  mtk:{ label:'Mặt tiền kính', to:'mtk' },
 };
 let toastT = null;
 function toast(t){ const el=$('toast'); el.textContent=t; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>el.hidden=true, 3800); }
 function partFace(P, face){
   if(P.to==='roof') return 'roof';
   if(P.to==='floor') return 'floor';
-  if(P.to==='hoc') return 'front';
+  if(P.to==='hoc'||P.to==='mtk') return 'front';
   return WALLS.includes(face) ? face : 'front';
 }
 function addPart(kind, id, face){
   const P = PARTS[kind], sr = S.srs[id]; if(!P||!sr) return;
   face = partFace(P, face);
   let nid;
+  if(P.to==='mtk'){
+    if(sr.type==='san'){ toast('Sân không có mặt tiền kính.'); return; }
+    S.cur = id; syncInputs();
+    if(sr.mtk){ toast(`${sr.name} đã có mặt tiền kính, sửa số ở bảng bên phải.`); document.querySelector('#mtk input')?.focus(); return; }
+    addMtk(); toast(`Đã thêm mặt tiền kính cho ${sr.name}. Điền Rộng 1, Rộng 2, cửa, sâu vào.`); return;
+  }
   if(P.to==='hoc'){
     if(sr.type!=='showroom'){ toast('Hốc cửa thụt vào chỉ dùng cho showroom. Kho dùng "Cửa (trừ)".'); return; }
     const h = newHoc(); (sr.hocs ||= []).push(h); nid = h.id;
@@ -1076,6 +1183,7 @@ $('bCsv').onclick = () => {
     const r = cotCalc(c);
     lines.push([NM(id), `Cột – ${FACE_NAMES[c.face]}`, `Nhóm cột ${k+1}: ${c.sl??''} cây, ${fv(c.rong)} × ${fv(c.sau)}`, '', '', fv(c.cao), '', c.sl??'', r.lines.join(' | '), r.son===null?'chưa nhập':f2(r.son)].map(q).join(';'));
   });
+  for(const id of ids()) if(S.srs[id].mtk) for(const r of mtkRows(S.srs[id].mtk).rows) lines.push([NM(id), 'Mặt tiền kính', r.name, '', '', '', '', '', r.expr, f2(r.a)].map(q).join(';'));
   for(const id of ids()) (S.srs[id].hocs||[]).forEach((h,k)=>{
     for(const r of hocRows(S.srs[id],h).rows) lines.push([NM(id), `Hốc cửa ${k+1}`, r.name, r.a<0?'x':'', fv(h.rong), fv(h.cao), '', '', r.expr, f2(r.a)].map(q).join(';'));
   });
